@@ -1,0 +1,21 @@
+# Deploys both consoles to one Netlify site:
+#   /        -> participant console
+#   /admin/  -> admin console
+[build]
+  base = "/"
+  command = "bash scripts/netlify-build.sh"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Single-page app fallbacks (React Router handles the paths client-side).
+[[redirects]]
+  from = "/admin/*"
+  to = "/admin/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
