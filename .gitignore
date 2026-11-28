@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Secrets / local config
+.env
+.env.local
+.env.*.local
+deploy/.env
+deploy/user-data.yaml
+supabase/functions/.env
+
+# Supabase CLI state
+supabase/.temp/
+supabase/.branches/
+
+
+
+.nx/cache
+.nx/workspace-data
+.nx/migrate-runs

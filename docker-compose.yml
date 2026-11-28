@@ -1,0 +1,43 @@
+# Local development: Piston + the judge worker, talking to `supabase start` on the host.
+#
+#   pnpm db:start          # Supabase (Postgres, Auth, Realtime, PostgREST)
+#   docker compose up -d --build
+#
+# Production uses deploy/docker-compose.yml (prebuilt images from GHCR).
+services:
+  piston:
+    build:
+      context: ./piston
+    image: coding-platform/piston:local
+    platform: linux/amd64        # Piston runtimes are x86_64 builds
+    privileged: true             # required by isolate (cgroups + namespaces)
+    restart: unless-stopped
+    environment:
+      # Ceilings only - the worker sends the real per-problem limits with every request.
+      PISTON_RUN_TIMEOUT: "120000"
+      PISTON_RUN_CPU_TIME: "240000"
+      PISTON_OUTPUT_MAX_SIZE: "1048576"
+      PISTON_DISABLE_NETWORKING: "true"
+    tmpfs:
+      - /tmp:exec
+    ports:
+      - "127.0.0.1:2000:2000"     # exposed locally only so you can poke it with curl
+
+  worker:
+    build:
+      context: ./worker
+    restart: unless-stopped
+    depends_on:
+      - piston
+    environment:
+      DATABASE_URL: postgresql://judge_worker:judge_worker_local_password@host.docker.internal:54322/postgres
+      PISTON_URL: http://piston:2000
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}   # laptop-friendly; on a droplet the default is 1 per vCPU
+      # Piston runs under x86 emulation on Apple Silicon (3-5x slower). Use 1 on x86 hosts.
+      TIME_LIMIT_SCALE: ${TIME_LIMIT_SCALE:-3}
+      LOG_LEVEL: info
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8080:8080"
+    stop_grace_period: 50s

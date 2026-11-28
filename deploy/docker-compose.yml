@@ -1,0 +1,35 @@
+# Runs on every worker droplet (installed to /opt/coding-platform by cloud-init).
+# One droplet = one Piston + one worker. Scale by adding droplets, not containers:
+# the worker's concurrency already matches the droplet's vCPUs.
+name: coding-platform
+
+services:
+  piston:
+    image: ${PISTON_IMAGE}
+    privileged: true                 # isolate needs cgroups + namespaces (see docs/ARCHITECTURE.md, Security)
+    restart: always
+    environment:
+      # Ceilings only — the worker sends the real per-problem limits with each request.
+      PISTON_RUN_TIMEOUT: "60000"
+      PISTON_RUN_CPU_TIME: "120000"
+      PISTON_OUTPUT_MAX_SIZE: "1048576"
+      PISTON_DISABLE_NETWORKING: "true"   # sandboxed code gets no network at all
+      PISTON_LOG_LEVEL: WARN
+    tmpfs:
+      - /tmp:exec
+    # No `ports:` — Piston is reachable only by the worker on the compose network.
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  worker:
+    image: ${WORKER_IMAGE}
+    restart: always
+    depends_on: [piston]
+    env_file: .env                   # DATABASE_URL etc. (written by cloud-init, chmod 600)
+    environment:
+      PISTON_URL: http://piston:2000
+    ports:
+      - "127.0.0.1:8080:8080"        # health endpoint, local only: curl localhost:8080/health
+    stop_grace_period: 50s           # SIGTERM -> finish in-flight jobs (DO destroys 60s after shutdown)
+    logging: *logging

@@ -1,0 +1,74 @@
+# Runs on every pull request and push to main.
+#   worker  - typecheck + unit tests
+#   apps    - lint + production build of both frontends
+#   e2e     - the real thing on an x86 runner: Supabase + Piston + worker, then the
+#             smoke test submits code in all 5 languages and checks every verdict.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: worker } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: worker/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  apps:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        app: [admin-console, participant-console]
+    defaults: { run: { working-directory: "apps/${{ matrix.app }}" } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: "apps/${{ matrix.app }}/pnpm-lock.yaml" }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_build_placeholder_key
+
+  e2e:
+    runs-on: ubuntu-24.04
+    needs: [worker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Start Supabase (Postgres, Auth, PostgREST, Realtime)
+        run: pnpm db:start
+      - name: Start Piston + worker
+        run: docker compose up -d --build --wait
+        env:
+          # x86 runner: no emulation, but shared CPUs - keep a little headroom
+          TIME_LIMIT_SCALE: "2"
+      - name: Smoke test (all languages, all verdicts)
+        run: |
+          export SUPABASE_PUBLISHABLE_KEY=$(pnpm exec supabase status -o json | jq -r .PUBLISHABLE_KEY)
+          node scripts/smoke-test.mjs
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200

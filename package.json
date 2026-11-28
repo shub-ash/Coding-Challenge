@@ -1,0 +1,20 @@
+{
+  "name": "coding-platform",
+  "private": true,
+  "description": "Tooling only (Supabase CLI + scripts). Each app has its own package.json — this is NOT a pnpm workspace.",
+  "scripts": {
+    "db:start": "supabase start -x studio,imgproxy,storage-api,logflare,vector,supavisor",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:status": "supabase status",
+    "db:new-migration": "supabase migration new",
+    "functions:serve": "supabase functions serve --env-file supabase/functions/.env",
+    "stack:up": "docker compose up -d --build",
+    "stack:down": "docker compose down"
+  },
+  "devDependencies": {
+    "supabase": "^3.4.0",
+    "nx": "24.1.0"
+  },
+  "nx": {}
+}

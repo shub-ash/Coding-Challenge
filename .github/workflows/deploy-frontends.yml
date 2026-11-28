@@ -1,0 +1,45 @@
+# Builds both consoles and deploys them to Cloudflare Pages.
+#
+# Required repository settings:
+#   secrets.CLOUDFLARE_API_TOKEN     - token with "Cloudflare Pages: Edit"
+#   secrets.CLOUDFLARE_ACCOUNT_ID
+#   vars.SUPABASE_URL                - https://<project-ref>.supabase.co
+#   vars.SUPABASE_PUBLISHABLE_KEY    - sb_publishable_... (public by design; RLS protects data)
+# Pages projects (create once): coding-platform-admin, coding-platform-participant
+name: Deploy frontends
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/**"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: production
+    strategy:
+      matrix:
+        include:
+          - app: admin-console
+            project: coding-platform-admin
+          - app: participant-console
+            project: coding-platform-participant
+    defaults: { run: { working-directory: "apps/${{ matrix.app }}" } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: "apps/${{ matrix.app }}/pnpm-lock.yaml" }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: "apps/${{ matrix.app }}"
+          command: pages deploy dist --project-name=${{ matrix.project }} --branch=main
