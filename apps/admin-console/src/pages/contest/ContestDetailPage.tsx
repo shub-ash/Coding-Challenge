@@ -14,6 +14,7 @@ import { LeaderboardTab } from './LeaderboardTab'
 import { ParticipantsTab } from './ParticipantsTab'
 import { ProblemsTab } from './ProblemsTab'
 import { SettingsTab } from './SettingsTab'
+import { AccessLocksTab } from './AccessLocksTab'
 
 async function fetchContest(contestId: string) {
   const { data, error } = await supabase.from('contests').select('*').eq('id', contestId).maybeSingle()
@@ -21,7 +22,7 @@ async function fetchContest(contestId: string) {
   return data
 }
 
-const TABS = ['problems', 'participants', 'leaderboard', 'settings'] as const
+const TABS = ['problems', 'participants', 'access-locks', 'leaderboard', 'settings'] as const
 
 export function ContestDetailPage() {
   const { contestId = '' } = useParams()
@@ -82,6 +83,7 @@ export function ContestDetailPage() {
         <TabsList>
           <TabsTrigger value="problems">Problems</TabsTrigger>
           <TabsTrigger value="participants">Participants</TabsTrigger>
+          <TabsTrigger value="access-locks">Access locks</TabsTrigger>
           <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
@@ -91,6 +93,9 @@ export function ContestDetailPage() {
           </TabsContent>
           <TabsContent value="participants">
             <ParticipantsTab contestId={contest.id} />
+          </TabsContent>
+          <TabsContent value="access-locks">
+            <AccessLocksTab contestId={contest.id} />
           </TabsContent>
           <TabsContent value="leaderboard">
             <LeaderboardTab contest={contest} />

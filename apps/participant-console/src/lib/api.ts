@@ -77,6 +77,30 @@ export async function getProblem(problemId: string): Promise<Problem | null> {
   return data
 }
 
+export async function getProblemAccessState(
+  problemId: string,
+  userId: string,
+): Promise<{ violationCount: number; isLocked: boolean }> {
+  const { data, error } = await supabase
+    .from('problem_access_violations')
+    .select('event_id')
+    .eq('problem_id', problemId)
+    .eq('user_id', userId)
+  if (error) throw error
+  return { violationCount: data.length, isLocked: data.length >= 5 }
+}
+
+export async function recordProblemAccessViolation(problemId: string, eventId: string) {
+  const { data, error } = await supabase.rpc('record_problem_access_violation', {
+    p_problem_id: problemId,
+    p_event_id: eventId,
+  })
+  if (error) throw error
+  const state = data[0]
+  if (!state) throw new Error('The server did not return the problem access state.')
+  return { violationCount: state.violation_count, isLocked: state.is_locked }
+}
+
 export async function listSampleTests(problemId: string): Promise<TestCase[]> {
   const { data, error } = await supabase
     .from('test_cases')

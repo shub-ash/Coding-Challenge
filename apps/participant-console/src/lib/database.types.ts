@@ -107,6 +107,31 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"problem_access_violations": {
+                  Row: {
+                    "event_id": string,"occurred_at": string,"problem_id": string,"user_id": string
+                  }
+                  Insert: {
+                    "event_id": string,"occurred_at"?: string,"problem_id": string,"user_id": string
+                  }
+                  Update: {
+                    "event_id"?: string,"occurred_at"?: string,"problem_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "problem_access_violations_problem_id_fkey"
+      columns: ["problem_id"]
+isOneToOne: false
+      referencedRelation: "problems"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "problem_access_violations_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"problems": {
                   Row: {
                     "allowed_languages": (string)[],"contest_id": string,"created_at": string,"id": string,"memory_limit_mb": number,"position": number,"starter_code": NonNullable<Json>,"statement": string,"time_limit_ms": number,"title": string,"updated_at": string
@@ -222,8 +247,14 @@ isOneToOne: false
             "can_view_contest_problems":
 { Args: { "p_contest_id": string }; Returns: boolean
                            },
+"admin_clear_problem_access_lock":
+{ Args: { "p_problem_id": string,"p_user_id": string }; Returns: boolean
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_problem_access_locked":
+{ Args: { "p_problem_id": string }; Returns: boolean
                            },
 "queue_stats":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -232,6 +263,11 @@ isOneToOne: false
                            },
 "submit_code":
 { Args: { "p_custom_input"?: string,"p_kind"?: string,"p_language": string,"p_problem_id": string,"p_source_code": string }; Returns: string
+                           },
+"record_problem_access_violation":
+{ Args: { "p_event_id": string,"p_problem_id": string }; Returns: {
+              "is_locked": boolean,"violation_count": number
+            }[]
                            }
           }
           Enums: {

@@ -13,6 +13,14 @@ export function contestPhase(contest: Pick<Contest, 'is_published' | 'starts_at'
 }
 
 /**
+ * Only contests nobody can be competing in may be deleted. The contests delete RLS policy
+ * enforces the same rule; this just decides whether to show the button.
+ */
+export function canDeleteContest(phase: ContestPhase) {
+  return phase === 'draft' || phase === 'ended'
+}
+
+/**
  * Contest details form. Times are the raw values of <input type="datetime-local"> (local time);
  * `toContestRow` converts them to ISO timestamps for the database.
  * The limits mirror the CHECK constraints in the schema, so users see friendly errors first.

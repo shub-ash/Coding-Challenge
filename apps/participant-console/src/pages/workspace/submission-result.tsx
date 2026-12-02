@@ -17,7 +17,7 @@ const TONE_ICON: Record<StatusTone, LucideIcon> = {
 }
 
 /** Everything the judge reported for one submission: verdict, stats, compiler output, per-test rows. */
-export function SubmissionResult({ submission }: { submission: Submission }) {
+export function SubmissionResult({ submission, copyDisabled }: { submission: Submission; copyDisabled: boolean }) {
   const results = getTestResults(submission)
   const final = isFinal(submission.status)
   const firstFailure = results.find(r => r.status !== 'accepted' && !r.hidden)
@@ -58,13 +58,14 @@ export function SubmissionResult({ submission }: { submission: Submission }) {
           label={submission.status === 'compilation_error' ? 'Compiler output' : 'Details'}
           text={submission.compile_output}
           tone="error"
+          copyDisabled={copyDisabled}
         />
       )}
 
       {results.length > 0 && (
         <div className="divide-y overflow-hidden rounded-lg border">
           {results.map(result => (
-            <TestResultRow key={result.index} result={result} defaultOpen={result === firstFailure} />
+            <TestResultRow key={result.index} result={result} defaultOpen={result === firstFailure} copyDisabled={copyDisabled} />
           ))}
         </div>
       )}
@@ -91,7 +92,15 @@ function Stat({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode 
  * One test case. Visible tests (samples, custom input) expand to show input / expected /
  * actual output. Hidden tests only ever reveal their verdict - the judge never sends more.
  */
-function TestResultRow({ result, defaultOpen }: { result: TestResult; defaultOpen: boolean }) {
+function TestResultRow({
+  result,
+  defaultOpen,
+  copyDisabled,
+}: {
+  result: TestResult
+  defaultOpen: boolean
+  copyDisabled: boolean
+}) {
   const [open, setOpen] = useState(defaultOpen)
   const { label, tone } = statusInfo(result.status)
   const Icon = TONE_ICON[tone]
@@ -138,21 +147,23 @@ function TestResultRow({ result, defaultOpen }: { result: TestResult; defaultOpe
         {summary}
         <ChevronRight className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-90')} />
       </button>
-      {open && <TestDetails result={result} />}
+      {open && <TestDetails result={result} copyDisabled={copyDisabled} />}
     </div>
   )
 }
 
-function TestDetails({ result }: { result: TestResult }) {
+function TestDetails({ result, copyDisabled }: { result: TestResult; copyDisabled: boolean }) {
   return (
     <div className="@container flex flex-col gap-3 border-t bg-muted/20 p-3">
       {result.message && <p className="text-xs text-muted-foreground">{result.message}</p>}
-      <CodeBlock label="Input" text={result.input ?? ''} />
+      <CodeBlock label="Input" text={result.input ?? ''} copyDisabled={copyDisabled} />
       <div className="grid gap-3 @lg:grid-cols-2">
-        {typeof result.expected_output === 'string' && <CodeBlock label="Expected output" text={result.expected_output} />}
-        <CodeBlock label="Your output" text={result.stdout ?? ''} />
+        {typeof result.expected_output === 'string' && (
+          <CodeBlock label="Expected output" text={result.expected_output} copyDisabled={copyDisabled} />
+        )}
+        <CodeBlock label="Your output" text={result.stdout ?? ''} copyDisabled={copyDisabled} />
       </div>
-      {result.stderr && <CodeBlock label="Stderr" text={result.stderr} tone="error" />}
+      {result.stderr && <CodeBlock label="Stderr" text={result.stderr} tone="error" copyDisabled={copyDisabled} />}
     </div>
   )
 }

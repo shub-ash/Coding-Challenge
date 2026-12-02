@@ -1,4 +1,4 @@
-import { ChevronLeft, FileText, History, Lock, PartyPopper, Trophy } from 'lucide-react'
+import { ChevronLeft, Expand, FileText, History, Lock, Minimize, PartyPopper, ShieldAlert, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { Link, useParams } from 'react-router'
@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ContestCountdown } from '@/components/contest-badges'
 import { BackLink, Page } from '@/components/page'
 import { EmptyState, ErrorState } from '@/components/states'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,11 +15,20 @@ import { useAsync } from '@/hooks/use-async'
 import { useIsPast } from '@/hooks/use-now'
 import { useRunShortcuts } from '@/hooks/use-run-shortcuts'
 import { useSubmission } from '@/hooks/use-submission'
-import { getContest, getProblem, listMySubmissions, listSampleTests, submitCode, type SubmissionKind } from '@/lib/api'
+import { useTestEnvironment } from '@/hooks/use-test-environment'
+import {
+  getContest,
+  getProblem,
+  getProblemAccessState,
+  listMySubmissions,
+  listSampleTests,
+  submitCode,
+  type SubmissionKind,
+} from '@/lib/api'
 import { LANGUAGE_INFO, type Language } from '@/lib/languages'
 import { allowedLanguages, starterCode } from '@/lib/problem'
 import { isFinal } from '@/lib/status'
-import { errorMessage, type Contest, type Problem, type Submission, type TestCase } from '@/lib/supabase'
+import { errorMessage, supabase, type Contest, type Problem, type Submission, type TestCase } from '@/lib/supabase'
 import { useUserId } from '@/stores/auth'
 import { draftKey, useDrafts } from '@/stores/drafts'
 import { EditorPanel } from './editor-panel'
@@ -34,16 +44,34 @@ export default function ProblemWorkspacePage() {
 }
 
 function WorkspaceLoader({ contestId, problemId }: { contestId: string; problemId: string }) {
+  const userId = useUserId()
   const { data, error, reload } = useAsync(
     useCallback(async () => {
-      const [contest, problem, samples] = await Promise.all([
+      const [contest, accessState, problem, samples] = await Promise.all([
         getContest(contestId),
+        getProblemAccessState(problemId, userId),
         getProblem(problemId), // null unless the contest has started and we've joined (RLS)
         listSampleTests(problemId),
       ])
-      return { contest, problem, samples }
-    }, [contestId, problemId]),
+      return { contest, accessState, problem, samples }
+    }, [contestId, problemId, userId]),
   )
+
+  // Keep a participant's locked screen current after an administrator clears the events.
+  useEffect(() => {
+    const channel = supabase
+      .channel(`problem-access-reset-${problemId}-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'problem_access_violations' },
+        () => reload(),
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [problemId, reload, userId])
 
   if (!data) {
     return error ? (
@@ -55,8 +83,27 @@ function WorkspaceLoader({ contestId, problemId }: { contestId: string; problemI
     )
   }
 
-  const { contest, problem, samples } = data
-  if (!contest || !problem || problem.contest_id !== contest.id) {
+  const { contest, accessState, problem, samples } = data
+  if (!contest) {
+    return (
+      <Page>
+        <BackLink to={`/contests/${contestId}`}>Back to the contest</BackLink>
+        <EmptyState icon={Lock} title="This problem isn't available" />
+      </Page>
+    )
+  }
+
+  if (accessState.isLocked) {
+    return (
+      <WorkspaceLocked
+        contestId={contestId}
+        violationCount={accessState.violationCount}
+        onCheckAccess={reload}
+      />
+    )
+  }
+
+  if (!problem || problem.contest_id !== contest.id) {
     return (
       <Page>
         <BackLink to={`/contests/${contestId}`}>Back to the contest</BackLink>
@@ -70,12 +117,35 @@ function WorkspaceLoader({ contestId, problemId }: { contestId: string; problemI
     )
   }
 
-  return <Workspace contest={contest} problem={problem} samples={samples} />
+  return (
+    <Workspace
+      key={`${problem.id}:${accessState.violationCount}`}
+      contest={contest}
+      problem={problem}
+      samples={samples}
+      initialViolationCount={accessState.violationCount}
+      onCheckAccess={reload}
+    />
+  )
 }
 
-function Workspace({ contest, problem, samples }: { contest: Contest; problem: Problem; samples: TestCase[] }) {
+function Workspace({
+  contest,
+  problem,
+  samples,
+  initialViolationCount,
+  onCheckAccess,
+}: {
+  contest: Contest
+  problem: Problem
+  samples: TestCase[]
+  initialViolationCount: number
+  onCheckAccess: () => void
+}) {
   const userId = useUserId()
   const contestEnded = useIsPast(contest.ends_at)
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const testEnvironment = useTestEnvironment(workspaceRef, problem.id, userId, initialViolationCount, false)
 
   // ---- Editor: language + code, persisted per (problem, language) -------------------
   const languages = allowedLanguages(problem)
@@ -130,6 +200,11 @@ function Workspace({ contest, problem, samples }: { contest: Contest; problem: P
   }, [shown, reloadSubmissions])
 
   async function send(kind: SubmissionKind) {
+    if (testEnvironment.isLocked) return
+    if (testEnvironment.reportPending || testEnvironment.reportError) {
+      toast.error('Wait until the test integrity check is saved before submitting.')
+      return
+    }
     if (pending) return
     if (kind === 'submit' && contestEnded) {
       toast.error('The contest has ended - use Run to practise.')
@@ -175,9 +250,71 @@ function Workspace({ contest, problem, samples }: { contest: Contest; problem: P
   const columns = useDefaultLayout({ id: 'workspace-columns', storage: localStorage })
   const rows = useDefaultLayout({ id: 'workspace-rows', storage: localStorage })
 
+  if (testEnvironment.isLocked) {
+    return (
+      <WorkspaceLocked
+        contestId={contest.id}
+        violationCount={testEnvironment.incidentCount}
+        onCheckAccess={onCheckAccess}
+      />
+    )
+  }
+
   return (
-    <div className="flex h-full flex-col">
+    <div ref={workspaceRef} className="flex h-full flex-col bg-background">
       <WorkspaceHeader contest={contest} problem={problem} />
+
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs">
+        <span className="text-muted-foreground">
+          Test mode blocks copy/paste and reports focus changes. A fifth report locks this problem; browser or OS switching cannot be blocked.
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void testEnvironment.toggleFullscreen().catch(error => toast.error(errorMessage(error)))}
+        >
+          {testEnvironment.isFullscreen ? <Minimize /> : <Expand />}
+          {testEnvironment.isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+        </Button>
+      </div>
+
+      {(testEnvironment.reportPending || testEnvironment.incidentCount > 0) && (
+        <Alert
+          variant={testEnvironment.reportPending ? 'destructive' : 'default'}
+          className={`mx-3 mt-2 w-auto shrink-0 ${
+            testEnvironment.reportPending ? '' : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <ShieldAlert />
+          <AlertTitle>
+            {testEnvironment.lastIncidentType === 'fullscreen-exit'
+              ? 'Full screen exited'
+              : testEnvironment.lastIncidentType === 'tab-switch'
+                ? 'Tab switch detected'
+                : 'Focus change recorded'}
+          </AlertTitle>
+          <AlertDescription>
+            Focus/full-screen events detected: {testEnvironment.incidentCount + testEnvironment.pendingIncidentCount}/5.
+            {' '}
+            {testEnvironment.reportPending
+              ? 'Saving this event now. Submissions are paused until it is saved.'
+              : 'The fifth event locks this problem.'}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {testEnvironment.reportError && (
+        <Alert variant="destructive" className="mx-3 mt-2 w-auto shrink-0">
+          <ShieldAlert />
+          <AlertTitle>Test integrity could not be verified</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>Submissions are paused until the event is saved. {testEnvironment.reportError}</span>
+            <Button variant="outline" size="sm" onClick={() => void testEnvironment.retryIntegrityCheck()}>
+              Retry check
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <ResizablePanelGroup
         orientation="horizontal"
@@ -200,7 +337,7 @@ function Workspace({ contest, problem, samples }: { contest: Contest; problem: P
               </TabsList>
             </div>
             <TabsContent value="description" className="min-h-0 overflow-y-auto">
-              <ProblemDescription problem={problem} samples={samples} solved={solved} />
+              <ProblemDescription problem={problem} samples={samples} solved={solved} copyDisabled />
             </TabsContent>
             <TabsContent value="submissions" className="min-h-0 overflow-y-auto">
               <SubmissionsPanel
@@ -210,6 +347,7 @@ function Workspace({ contest, problem, samples }: { contest: Contest; problem: P
                 selectedId={selectedSubmissionId}
                 onSelect={setSelectedSubmissionId}
                 onLoadCode={loadSubmissionCode}
+                copyDisabled
               />
             </TabsContent>
           </Tabs>
@@ -250,12 +388,41 @@ function Workspace({ contest, problem, samples }: { contest: Contest; problem: P
                 onCustomInputChange={setCustomInput}
                 onRun={() => void send('run')}
                 onSubmit={() => void send('submit')}
+                copyDisabled
               />
             </ResizablePanel>
           </ResizablePanelGroup>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
+  )
+}
+
+function WorkspaceLocked({
+  contestId,
+  violationCount,
+  onCheckAccess,
+}: {
+  contestId: string
+  violationCount: number
+  onCheckAccess: () => void
+}) {
+  return (
+    <Page>
+      <BackLink to={`/contests/${contestId}`}>Back to the contest</BackLink>
+      <Alert variant="destructive">
+        <ShieldAlert />
+        <AlertTitle>Access to this problem is locked</AlertTitle>
+        <AlertDescription>
+          Five focus or full-screen exits were recorded for this problem. You cannot reopen it or submit code unless a
+          contest administrator removes the restriction.
+        </AlertDescription>
+      </Alert>
+      <p className="text-sm text-muted-foreground">Recorded events: {violationCount}</p>
+      <Button variant="outline" onClick={onCheckAccess}>
+        Check access again
+      </Button>
+    </Page>
   )
 }
 

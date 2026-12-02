@@ -311,6 +311,8 @@ ignores trailing blank lines, so a missing final newline doesn't fail a correct 
 | Sandbox escape → droplet root | Piston needs `--privileged`, so treat droplets as **disposable and low-value**: no inbound ports (DO firewall), only the least-privilege `judge_worker` credential on the box, and droplets are recreated often |
 | Reading hidden tests | RLS + the judge never echoes hidden data (§3.9) |
 | Users editing their own role / others' data | RLS everywhere. Column privileges: users can update only `display_name` |
+| Repeated focus/full-screen exits during a contest problem | Five browser-reported events lock that participant out of that problem; only an admin can clear the recorded events. Browser focus signals remain client-reported and are not tamper-proof |
+| An admin deleting a running event by mistake | The contests delete policy only allows drafts and ended contests; live/upcoming ones must be unpublished first |
 | Spam / denial of service via submissions | Rate limits in `submit_code`, a 64 KB code cap, bounded test sizes, and back-pressure (workers only take what they can run) |
 | Leaked browser key | It's the *publishable* key, public by design. RLS decides what it can do |
 

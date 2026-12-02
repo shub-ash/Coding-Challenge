@@ -26,6 +26,7 @@ interface ResultsPanelProps {
   onCustomInputChange: (value: string) => void
   onRun: () => void
   onSubmit: () => void
+  copyDisabled: boolean
 }
 
 export function ResultsPanel(props: ResultsPanelProps) {
@@ -53,7 +54,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
         )}
 
         {submission ? (
-          <SubmissionResult submission={submission} />
+          <SubmissionResult submission={submission} copyDisabled={props.copyDisabled} />
         ) : loading ? (
           <div className="flex flex-col gap-3">
             <Skeleton className="h-6 w-48" />

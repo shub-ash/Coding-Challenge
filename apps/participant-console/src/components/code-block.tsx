@@ -8,17 +8,19 @@ export function CodeBlock({
   text,
   className,
   tone = 'default',
+  copyDisabled = false,
 }: {
   label: ReactNode
   text: string
   className?: string
   tone?: 'default' | 'error'
+  copyDisabled?: boolean
 }) {
   return (
     <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <CopyButton text={text} />
+        <CopyButton text={text} disabled={copyDisabled} />
       </div>
       <pre
         className={cn(

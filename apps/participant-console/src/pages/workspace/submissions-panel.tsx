@@ -23,6 +23,7 @@ export function SubmissionsPanel({
   selectedId,
   onSelect,
   onLoadCode,
+  copyDisabled,
 }: {
   submissions: SubmissionSummary[] | undefined
   error: unknown
@@ -30,9 +31,10 @@ export function SubmissionsPanel({
   selectedId: string | null
   onSelect: (id: string | null) => void
   onLoadCode: (submission: Submission) => void
+  copyDisabled: boolean
 }) {
   if (selectedId) {
-    return <SubmissionDetail id={selectedId} onBack={() => onSelect(null)} onLoadCode={onLoadCode} />
+    return <SubmissionDetail id={selectedId} onBack={() => onSelect(null)} onLoadCode={onLoadCode} copyDisabled={copyDisabled} />
   }
 
   if (!submissions) {
@@ -90,10 +92,12 @@ function SubmissionDetail({
   id,
   onBack,
   onLoadCode,
+  copyDisabled,
 }: {
   id: string
   onBack: () => void
   onLoadCode: (submission: Submission) => void
+  copyDisabled: boolean
 }) {
   // Same live watcher as the results pane, so a still-running submission updates here too.
   const submission = useSubmission(id)
@@ -118,8 +122,8 @@ function SubmissionDetail({
           <p className="text-xs text-muted-foreground">
             {languageLabel(submission.language)} · submitted {formatDateTime(submission.created_at)}
           </p>
-          <SubmissionResult submission={submission} />
-          <CodeBlock label="Source code" text={submission.source_code} />
+          <SubmissionResult submission={submission} copyDisabled={copyDisabled} />
+          <CodeBlock label="Source code" text={submission.source_code} copyDisabled={copyDisabled} />
         </>
       ) : (
         <div className="flex flex-col gap-3">

@@ -4,7 +4,17 @@ import { MarkdownContent } from '@/components/markdown'
 import { Badge } from '@/components/ui/badge'
 import type { Problem, TestCase } from '@/lib/supabase'
 
-export function ProblemDescription({ problem, samples, solved }: { problem: Problem; samples: TestCase[]; solved: boolean }) {
+export function ProblemDescription({
+  problem,
+  samples,
+  solved,
+  copyDisabled,
+}: {
+  problem: Problem
+  samples: TestCase[]
+  solved: boolean
+  copyDisabled: boolean
+}) {
   return (
     <div className="flex flex-col gap-6 p-5">
       <div className="flex flex-col gap-3">
@@ -38,8 +48,8 @@ export function ProblemDescription({ problem, samples, solved }: { problem: Prob
             <div key={sample.id} className="@container flex flex-col gap-2 rounded-lg border p-3">
               <p className="text-sm font-medium">Sample {index + 1}</p>
               <div className="grid gap-3 @md:grid-cols-2">
-                <CodeBlock label="Input" text={sample.input} />
-                <CodeBlock label="Expected output" text={sample.expected_output} />
+                <CodeBlock label="Input" text={sample.input} copyDisabled={copyDisabled} />
+                <CodeBlock label="Expected output" text={sample.expected_output} copyDisabled={copyDisabled} />
               </div>
             </div>
           ))}

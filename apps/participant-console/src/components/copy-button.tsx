@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = 'Copy', disabled = false }: { text: string; label?: string; disabled?: boolean }) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
@@ -17,7 +17,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   }
 
   return (
-    <Button type="button" variant="ghost" size="icon-xs" onClick={copy} aria-label={label} title={label}>
+    <Button type="button" variant="ghost" size="icon-xs" onClick={copy} aria-label={label} title={label} disabled={disabled}>
       {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Copy />}
     </Button>
   )
