@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { toast } from 'sonner'
 import { Spinner } from '@/components/states'
 import { useAuth } from '@/stores/auth'
 import { AppHeader } from './app-header'
@@ -14,6 +16,14 @@ export function AppLayout() {
   const ready = useAuth(s => s.ready)
   const signedIn = useAuth(s => s.session !== null)
   const location = useLocation()
+  const isTestEnvironment = /^\/contests\/[^/]+\/problems\/[^/]+$/.test(location.pathname)
+
+  useEffect(() => {
+    if (isTestEnvironment || document.fullscreenElement !== document.documentElement) return
+    void document.exitFullscreen().catch(() => {
+      toast.error('Could not exit full screen. Press Esc to exit.')
+    })
+  }, [isTestEnvironment])
 
   if (!ready) return <Spinner className="h-svh" />
   if (!signedIn) return <Navigate to="/login" replace state={{ from: location.pathname }} />

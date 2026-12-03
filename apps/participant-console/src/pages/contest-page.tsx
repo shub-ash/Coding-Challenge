@@ -1,6 +1,7 @@
 import { CalendarClock, ChevronRight, CircleCheck, Info, Lock, RefreshCw, SearchX, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
 import { Link, useParams } from 'react-router'
+import { toast } from 'sonner'
 import { ContestCountdown, ContestPhaseBadge, JoinedBadge } from '@/components/contest-badges'
 import { JoinButton } from '@/components/join-button'
 import { BackLink, Page } from '@/components/page'
@@ -201,6 +202,28 @@ function ProblemsSection({
                 <Link
                   to={`/contests/${contest.id}/problems/${problem.id}`}
                   className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                  onClick={event => {
+                    if (
+                      event.defaultPrevented ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      document.fullscreenElement
+                    ) {
+                      return
+                    }
+
+                    if (!document.fullscreenEnabled || typeof document.documentElement.requestFullscreen !== 'function') {
+                      toast.error('Full screen is unavailable. Use the full-screen button in the workspace.')
+                      return
+                    }
+
+                    void document.documentElement.requestFullscreen().catch(() => {
+                      toast.error('Could not enter full screen automatically. Use the full-screen button in the workspace.')
+                    })
+                  }}
                 >
                   <span
                     className={cn(

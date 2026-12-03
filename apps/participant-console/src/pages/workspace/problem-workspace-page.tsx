@@ -303,6 +303,30 @@ function Workspace({
         </Alert>
       )}
 
+      {/* {testEnvironment.funnyGif && (
+        <div
+          key={testEnvironment.funnyGif.id}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[60] w-64 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xl"
+        >
+          <img
+            src={
+              testEnvironment.funnyGif.type === 'clipboard'
+                ? 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExYXo0NXdkMTJjYjd2YjdhazdscGVodjR4N3d0bG0ycGFneG56Z3BoNyZlcD12MV9naWZzX3NlYXJjaCZjdD1n/GpyS1lJXJYupG/giphy.gif'
+                : 'https://media.giphy.com/media/v1.Y2lkPWVjZjA1ZTQ3bGlwaTZjb3c3MmI0bnplbjRsa3pnaXNuaTR6ZHFuaG9xMW05aW8wNCZlcD12MV9naWZzX3NlYXJjaCZjdD1n/mFdnWF1RTI7fi/giphy.gif'
+            }
+            alt=""
+            className="aspect-video w-full object-cover"
+          />
+          <p className="px-3 py-2 text-sm font-medium">
+            {testEnvironment.funnyGif.type === 'clipboard'
+              ? 'Nice try! Copy and paste are disabled.'
+              : 'We noticed you switched tabs. Back to the challenge!'}
+          </p>
+        </div>
+      )} */}
+
       {testEnvironment.reportError && (
         <Alert variant="destructive" className="mx-3 mt-2 w-auto shrink-0">
           <ShieldAlert />

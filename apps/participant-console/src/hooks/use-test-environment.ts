@@ -33,11 +33,12 @@ export function useTestEnvironment(
 ) {
   const [incidentCount, setIncidentCount] = useState(initialViolationCount)
   const [isLocked, setIsLocked] = useState(initiallyLocked)
-  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(() => document.fullscreenElement === document.documentElement)
   const [reportPending, setReportPending] = useState(false)
   const [pendingIncidentCount, setPendingIncidentCount] = useState(0)
   const [reportError, setReportError] = useState<string | null>(null)
   const [lastIncidentType, setLastIncidentType] = useState<'tab-switch' | 'fullscreen-exit' | null>(null)
+  const [funnyGif, setFunnyGif] = useState<{ type: 'clipboard' | 'tab-switch'; id: number } | null>(null)
   const incidentIdsRef = useRef<string[]>([])
   const locallyReportedEventIdsRef = useRef(new Set<string>())
   const incidentCountRef = useRef(initialViolationCount)
@@ -45,6 +46,12 @@ export function useTestEnvironment(
   const isAwayRef = useRef(false)
   const lastFullscreenExitAtRef = useRef(0)
   const processingRef = useRef(false)
+  const funnyGifIdRef = useRef(0)
+
+  const showFunnyGif = useCallback((type: 'clipboard' | 'tab-switch') => {
+    funnyGifIdRef.current += 1
+    setFunnyGif({ type, id: funnyGifIdRef.current })
+  }, [])
 
   const updateAccessState = useCallback((count: number, locked: boolean) => {
     incidentCountRef.current = count
@@ -100,9 +107,16 @@ export function useTestEnvironment(
     locallyReportedEventIdsRef.current.add(eventId)
     setPendingIncidentCount(incidentIdsRef.current.length)
     setLastIncidentType(type)
+    if (type === 'tab-switch') showFunnyGif(type)
     setReportPending(true)
     void reportQueuedIncidents()
-  }, [reportQueuedIncidents])
+  }, [reportQueuedIncidents, showFunnyGif])
+
+  useEffect(() => {
+    if (!funnyGif) return
+    const timeout = window.setTimeout(() => setFunnyGif(null), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [funnyGif])
 
   useEffect(() => {
     function markAway() {
@@ -121,7 +135,8 @@ export function useTestEnvironment(
     }
 
     function onFullscreenChange() {
-      const enteredFullscreen = document.fullscreenElement === rootRef.current
+      const enteredFullscreen =
+        document.fullscreenElement === rootRef.current || document.fullscreenElement === document.documentElement
       setIsFullscreen(enteredFullscreen)
       if (!enteredFullscreen && wasFullscreen) {
         lastFullscreenExitAtRef.current = Date.now()
@@ -130,8 +145,12 @@ export function useTestEnvironment(
       wasFullscreen = enteredFullscreen
     }
 
-    let wasFullscreen = document.fullscreenElement === rootRef.current
-    const blockClipboard = (event: Event) => event.preventDefault()
+    let wasFullscreen =
+      document.fullscreenElement === rootRef.current || document.fullscreenElement === document.documentElement
+    const blockClipboard = (event: Event) => {
+      event.preventDefault()
+      showFunnyGif('clipboard')
+    }
     const blockClipboardShortcuts = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
       const isCopyOrPaste = (event.ctrlKey || event.metaKey) && ['c', 'v', 'x'].includes(key)
@@ -139,6 +158,7 @@ export function useTestEnvironment(
       if (!isCopyOrPaste && !isInsertShortcut) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      showFunnyGif('clipboard')
     }
 
     document.addEventListener('copy', blockClipboard, true)
@@ -196,7 +216,7 @@ export function useTestEnvironment(
       document.removeEventListener('fullscreenchange', onFullscreenChange)
       void supabase.removeChannel(channel)
     }
-  }, [noteIncident, problemId, rootRef, updateAccessState, userId, verifyAccessState])
+  }, [noteIncident, problemId, rootRef, showFunnyGif, updateAccessState, userId, verifyAccessState])
 
   const retryIntegrityCheck = useCallback(async () => {
     if (incidentIdsRef.current.length > 0) {
@@ -209,7 +229,7 @@ export function useTestEnvironment(
   async function toggleFullscreen() {
     const root = rootRef.current
     if (!root) throw new Error('The test workspace is not available.')
-    if (document.fullscreenElement === root) {
+    if (document.fullscreenElement) {
       await document.exitFullscreen()
     } else {
       await root.requestFullscreen()
@@ -224,6 +244,7 @@ export function useTestEnvironment(
     pendingIncidentCount,
     reportError,
     lastIncidentType,
+    funnyGif,
     retryIntegrityCheck,
     toggleFullscreen,
   }
